@@ -2737,6 +2737,36 @@ describe('queryClient', () => {
 
       unsubscribe()
     })
+
+    it('should preserve refetchType override when combined with type filter', async () => {
+      const activeKey = createKey()
+      const inactiveKey = createKey()
+      const activeQueryFn = vi.fn<() => string>(() => 'active')
+      const inactiveQueryFn = vi.fn<() => string>(() => 'inactive')
+
+      await queryClient.query({ queryKey: activeKey, queryFn: activeQueryFn })
+      await queryClient.query({
+        queryKey: inactiveKey,
+        queryFn: inactiveQueryFn,
+      })
+
+      const observer = new QueryObserver(queryClient, {
+        queryKey: activeKey,
+        queryFn: activeQueryFn,
+        staleTime: Infinity,
+      })
+      const unsubscribe = observer.subscribe(noop)
+
+      await queryClient.invalidateQueries({
+        type: 'inactive',
+        refetchType: 'all',
+      })
+
+      expect(activeQueryFn).toHaveBeenCalledTimes(2)
+      expect(inactiveQueryFn).toHaveBeenCalledTimes(2)
+
+      unsubscribe()
+    })
   })
 
   describe('resetQueries', () => {

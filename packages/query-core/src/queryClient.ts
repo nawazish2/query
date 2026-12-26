@@ -502,17 +502,30 @@ export class QueryClient {
   ): Promise<void> {
     return notifyManager.batch(() => {
       const matched = this.#queryCache.findAll(filters)
+      if (filters?.refetchType === 'none') {
+        matched.forEach((query) => {
+          query.invalidate()
+        })
+        return Promise.resolve()
+      }
+
+      const refetchType = filters?.refetchType ?? filters?.type ?? 'active'
+      const queriesToRefetch = new Set(
+        filters?.refetchType && filters.refetchType !== filters.type
+          ? this.#queryCache.findAll({
+              ...filters,
+              type: filters.refetchType,
+            })
+          : matched,
+      )
+
       matched.forEach((query) => {
         query.invalidate()
       })
 
-      if (filters?.refetchType === 'none') {
-        return Promise.resolve()
-      }
-      const queriesToRefetch = new Set(matched)
       return this.refetchQueries(
         {
-          type: filters?.refetchType ?? filters?.type ?? 'active',
+          type: refetchType,
           predicate: (query) => queriesToRefetch.has(query),
         },
         options,
