@@ -2683,6 +2683,60 @@ describe('queryClient', () => {
 
       unsubscribe()
     })
+
+    it('should refetch active queries matched with stale: false', async () => {
+      const freshKey = createKey()
+      const staleKey = createKey()
+      const freshQueryFn = vi.fn<() => string>(() => 'fresh')
+      const staleQueryFn = vi.fn<() => string>(() => 'stale')
+
+      await queryClient.query({ queryKey: freshKey, queryFn: freshQueryFn })
+      await queryClient.query({ queryKey: staleKey, queryFn: staleQueryFn })
+
+      const freshObserver = new QueryObserver(queryClient, {
+        queryKey: freshKey,
+        queryFn: freshQueryFn,
+        staleTime: Infinity,
+      })
+      const staleObserver = new QueryObserver(queryClient, {
+        queryKey: staleKey,
+        queryFn: staleQueryFn,
+        staleTime: 0,
+        refetchOnMount: false,
+      })
+      const unsubscribeFresh = freshObserver.subscribe(noop)
+      const unsubscribeStale = staleObserver.subscribe(noop)
+
+      await queryClient.invalidateQueries({ stale: false })
+
+      expect(freshQueryFn).toHaveBeenCalledTimes(2)
+      expect(staleQueryFn).toHaveBeenCalledTimes(1)
+
+      unsubscribeFresh()
+      unsubscribeStale()
+    })
+
+    it('should refetch queries matched by a state-dependent predicate', async () => {
+      const key = createKey()
+      const queryFn = vi.fn<() => string>(() => 'data')
+
+      await queryClient.query({ queryKey: key, queryFn })
+
+      const observer = new QueryObserver(queryClient, {
+        queryKey: key,
+        queryFn,
+        staleTime: Infinity,
+      })
+      const unsubscribe = observer.subscribe(noop)
+
+      await queryClient.invalidateQueries({
+        predicate: (query) => !query.state.isInvalidated,
+      })
+
+      expect(queryFn).toHaveBeenCalledTimes(2)
+
+      unsubscribe()
+    })
   })
 
   describe('resetQueries', () => {
